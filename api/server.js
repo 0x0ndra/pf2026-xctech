@@ -12,6 +12,14 @@ const rateLimit = require('express-rate-limit');
 
 const app = express();
 const PORT = 3026;
+const HOST = '127.0.0.1';
+
+// Campaign is over: the leaderboard stays readable, new scores and sessions are rejected
+const SUBMISSIONS_CLOSED = true;
+const CLOSED_RESPONSE = { success: false, closed: true, error: 'The PF 2026 competition has ended' };
+
+// nginx on loopback is the only entry point, so req.ip is the real client address
+app.set('trust proxy', 'loopback');
 const SCORES_FILE = path.join(__dirname, 'scores.json');
 
 // Secret key for token signing (in production, use environment variable)
@@ -32,7 +40,15 @@ setInterval(() => {
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '4kb' }));
+
+// Reject all write endpoints after the campaign ended (410 Gone)
+function rejectWhenClosed(req, res, next) {
+    if (SUBMISSIONS_CLOSED) {
+        return res.status(410).json(CLOSED_RESPONSE);
+    }
+    next();
+}
 
 // Rate limiting - 10 requests per minute for score submission
 const submitLimiter = rateLimit({
@@ -77,7 +93,7 @@ app.get('/scores', (req, res) => {
 });
 
 // POST - Start a new game session
-app.post('/session/start', sessionLimiter, (req, res) => {
+app.post('/session/start', rejectWhenClosed, sessionLimiter, (req, res) => {
     try {
         // Generate unique session token
         const token = crypto.randomBytes(32).toString('hex');
@@ -109,7 +125,7 @@ app.post('/session/start', sessionLimiter, (req, res) => {
 });
 
 // POST - Record interaction (for anti-cheat verification)
-app.post('/session/interact', (req, res) => {
+app.post('/session/interact', rejectWhenClosed, (req, res) => {
     const { token } = req.body;
     const session = gameSessions.get(token);
 
@@ -123,7 +139,7 @@ app.post('/session/interact', (req, res) => {
 });
 
 // POST - Add new score
-app.post('/scores', submitLimiter, (req, res) => {
+app.post('/scores', rejectWhenClosed, submitLimiter, (req, res) => {
     try {
         const { name, cinema, email, time, token, sig } = req.body;
 
@@ -139,10 +155,10 @@ app.post('/scores', submitLimiter, (req, res) => {
         const sanitizedName = String(name).trim().slice(0, 50);
         const sanitizedCinema = String(cinema).trim().slice(0, 100);
         const sanitizedEmail = email ? String(email).trim().slice(0, 100) : null;
-        const sanitizedTime = parseInt(time);
+        const sanitizedTime = Number(time);
 
-        // Time validation: minimum 3 seconds (realistic), maximum 10 minutes
-        if (sanitizedTime < 3000 || sanitizedTime > 600000) {
+        // Time validation: integer ms, minimum 3 seconds (realistic), maximum 10 minutes
+        if (!Number.isInteger(sanitizedTime) || sanitizedTime < 3000 || sanitizedTime > 600000) {
             return res.status(400).json({
                 success: false,
                 error: 'Invalid time value'
@@ -215,6 +231,6 @@ app.post('/scores', submitLimiter, (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
-    console.log(`PF 2026 Leaderboard API running on port ${PORT}`);
+app.listen(PORT, HOST, () => {
+    console.log(`PF 2026 Leaderboard API running on ${HOST}:${PORT}`);
 });

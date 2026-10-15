@@ -3899,7 +3899,8 @@
                 competitionCta: 'Soutěžte o zajímavé ceny! Vyhrává nejšikovnější a nejrychlejší.',
                 shareModalTitle: 'Líbilo se Vám naše PF?',
                 shareModalText: 'Pošlete ho vašim kolegům nebo kamarádům kinařům!',
-                shareModalClose: 'Zavřít'
+                shareModalClose: 'Zavřít',
+                competitionClosed: 'Soutěž už skončila, další skóre nezapisujeme. Děkujeme za hru!'
             },
             en: {
                 instructions: '<strong>The projection is about to start!</strong><br>Move the sliders until the image is perfect.<br>The closer you get, the brighter the slider glows. Try to do it <strong>as fast as you can</strong>!',
@@ -3946,7 +3947,8 @@
                 competitionCta: 'Compete for exciting prizes! The fastest and most skilled wins.',
                 shareModalTitle: 'Did you enjoy our New Year greeting?',
                 shareModalText: 'Share it with your colleagues or cinema friends!',
-                shareModalClose: 'Close'
+                shareModalClose: 'Close',
+                competitionClosed: 'The competition has ended and new scores are no longer recorded. Thanks for playing!'
             }
         };
 
@@ -5176,6 +5178,15 @@
             return div.innerHTML;
         }
 
+        // Competition ended: API answers 410, show a neutral note instead of an error
+        function showCompetitionClosed() {
+            const cta = elements.scoreForm.querySelector('.competition-cta');
+            cta.dataset.i18n = 'competitionClosed';
+            cta.textContent = i18n[currentLang].competitionClosed;
+            elements.scoreForm.querySelector('.form-fields').style.display = 'none';
+            elements.submitScoreBtn.style.display = 'none';
+        }
+
         async function submitScore() {
             const name = elements.playerName.value.trim();
             const cinema = elements.playerCinema.value.trim();
@@ -5205,6 +5216,11 @@
                         mobile: /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
                     })
                 });
+
+                if (response.status === 410) {
+                    showCompetitionClosed();
+                    return;
+                }
 
                 const data = await response.json();
 
