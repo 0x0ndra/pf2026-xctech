@@ -65,10 +65,10 @@ app.get('/scores', (req, res) => {
         // Sort by time (ascending - fastest first)
         scores.sort((a, b) => a.time - b.time);
 
-        // Return top 50
+        // Return top 100, without e-mails (stored for contacting winners, never public)
         res.json({
             success: true,
-            scores: scores.slice(0, 50)
+            scores: scores.slice(0, 100).map(({ email, ...publicScore }) => publicScore)
         });
     } catch (error) {
         console.error('Error loading scores:', error);
